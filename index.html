@@ -30,7 +30,6 @@
       overflow-x: hidden;
     }
 
-    /* 배경 눈 내림은 터치를 절대 막지 않음 */
     #snow-layer {
       position: fixed;
       inset: 0;
@@ -177,7 +176,6 @@
     .prize-name { font-weight: 700; font-size: 0.94rem; line-height: 1.3; }
     .prize-count { margin-top: auto; padding-top: 6px; color: var(--gold); font-size: 0.86rem; font-weight: 700; }
 
-    /* 쿠지 티켓 영역 */
     .stage {
       display: flex;
       flex-direction: column;
@@ -224,7 +222,6 @@
       color: #fff;
     }
 
-    /* 가로 뜯기 커버 */
     .tear-cover {
       position: absolute;
       inset: 0;
@@ -351,7 +348,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = "chiikawa_xmas_kuji_40_v1";
+      const STORAGE_KEY = "chiikawa_xmas_kuji_40_v2";
       const LAST_ONE_PRIZE = "스페셜 크리스마스 치이카와 & 우사기 오너먼트 세트";
 
       const INITIAL_PRIZES = [
@@ -371,19 +368,15 @@
             pool.push({ id: p.id, rank: p.rank, name: p.name });
           }
         }
-        return {
-          pool,
-          history: [],
-          lastOneAwarded: false
-        };
+        return { pool, history: [], lastOneAwarded: false };
       }
 
       function loadState() {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          const raw = window.localStorage.getItem(STORAGE_KEY);
           if (!raw) return createFreshState();
           const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed.pool)) return createFreshState();
+          if (!parsed || !Array.isArray(parsed.pool)) return createFreshState();
           return {
             pool: parsed.pool,
             history: Array.isArray(parsed.history) ? parsed.history : [],
@@ -395,26 +388,22 @@
       }
 
       let state = loadState();
-      const channel = ("BroadcastChannel" in window)
-        ? new BroadcastChannel("chiikawa_xmas_kuji_sync")
-        : null;
-
-      function saveState(broadcast = true) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (_) {}
-        if (broadcast && channel) {
-          try { channel.postMessage(state); } catch (_) {}
+      let channel = null;
+      try {
+        if ("BroadcastChannel" in window) {
+          channel = new BroadcastChannel("chiikawa_xmas_kuji_sync");
+          channel.onmessage = (event) => {
+            if (event && event.data && Array.isArray(event.data.pool)) {
+              state = event.data;
+              renderStatsAndGrid();
+            }
+          };
         }
-      }
+      } catch (_) {}
 
-      if (channel) {
-        channel.onmessage = (event) => {
-          if (event && event.data && Array.isArray(event.data.pool)) {
-            state = event.data;
-            renderStatsAndGrid();
-          }
-        };
+      function saveState() {
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        try { if (channel) channel.postMessage(state); } catch (_) {}
       }
 
       const stageEl = document.getElementById("stage");
@@ -535,7 +524,7 @@
           stageEl.appendChild(createTicketCard(prize, i));
         });
 
-        saveState(true);
+        saveState();
         renderStatsAndGrid();
       }
 
@@ -548,14 +537,12 @@
       });
 
       btnReset.addEventListener("click", () => {
-        if (!confirm("40장 수량과 뽑기 이력을 초기화할까요?")) return;
         state = createFreshState();
         stageEl.innerHTML = "";
-        saveState(true);
+        saveState();
         renderStatsAndGrid();
       });
 
-      // 눈 내림 생성
       const snowLayer = document.getElementById("snow-layer");
       for (let i = 0; i < 24; i++) {
         const flake = document.createElement("div");
